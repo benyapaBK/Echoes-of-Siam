@@ -65,7 +65,7 @@ const DEFAULT_STATE_IMAGES: Record<MascotStateName, string> = {
 export const NongMiuMiuChatbot: React.FC<NongMiuMiuChatbotProps> = ({ onNavigate }) => {
   const { isAdmin } = useAuth();
   const [isOpen, setIsOpen] = useState<boolean>(false);
-  const [isMascotVisible, setIsMascotVisible] = useState<boolean>(false);
+  const [isMascotVisible, setIsMascotVisible] = useState<boolean>(true);
   const [isSidePanelOpen, setIsSidePanelOpen] = useState<boolean>(false);
   const [config, setConfig] = useState<MascotConfig>(() => museumStore.getMascotConfig());
   const [currentState, setCurrentState] = useState<MascotStateName>('greeting');
