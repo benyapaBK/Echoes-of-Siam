@@ -3,6 +3,7 @@ build/
 dist/
 coverage/
 .firebase/
+.secret.local
 .DS_Store
 *.log
 .env*

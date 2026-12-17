@@ -21,6 +21,7 @@ import {
   EyeOff
 } from 'lucide-react';
 import { getMascotSizePixels, museumStore } from '../../services/museumStore';
+import { requestGeminiReply } from '../../services/geminiChat';
 import { useAuth } from '../../context/AuthContext';
 import type { Museum, MascotConfig, MascotFaq, MascotStateName, MascotPosition } from '../../types/museum';
 
@@ -230,7 +231,7 @@ export const NongMiuMiuChatbot: React.FC<NongMiuMiuChatbotProps> = ({ onNavigate
   };
 
   // Smart Heritage Q&A Response Generator
-  const generateResponse = (userQuery: string): ChatMessage => {
+  const generateResponse = (userQuery: string): ChatMessage | null => {
     const q = userQuery.trim().toLowerCase();
     const timeStr = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
 
@@ -389,24 +390,25 @@ export const NongMiuMiuChatbot: React.FC<NongMiuMiuChatbotProps> = ({ onNavigate
       };
     }
 
-    // 7. CRITICAL FALLBACK REQUIREMENT:
-    // If not found in database: Save to user inquiries for Admin review AND link to Google Search!
-    // "และหากข้อมูลไหนไม่มีในระบบโดยที่น้องมิวมิวไม่สามารถตอบได้จะต้องเพิ่มตัวเลือกให้สามารถลิงค์กับการไปหาในกูเกิลได้ และต้องบันทึกคำถามนั้นๆของผู้ใช้งานเข้าสู่ระบบและเพิ่มไว้ใน้เมนูข้อความจากผู้ใช้งานในระบบแอดมิน"
+    return null;
+  };
+
+  const generateUnavailableResponse = (userQuery: string): ChatMessage => {
     museumStore.addUserInquiry(userQuery);
     setCurrentState('confused');
-
+    const timeStr = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
     const googleSearchUrl = `https://www.google.com/search?q=${encodeURIComponent(userQuery + ' พิพิธภัณฑ์ ภูมิปัญญาไทย')}`;
 
     return {
       id: `bot_${Date.now()}`,
       sender: 'bot',
-      text: `น้องมิวมิวยังไม่พบข้อมูลที่ตรงกับ "${userQuery}" ในคลัง 1,574 พิพิธภัณฑ์และหัวเรื่องของสยามครับ แต่น้องมิวมิวได้บันทึกคำถามนี้เข้าสู่ระบบเรียบร้อยแล้ว เพื่อให้ผู้ดูแลระบบตรวจสอบและนำมาเพิ่มเป็นองค์ความรู้ต่อไปครับ!\n\nในระหว่างนี้ คุณสามารถค้นหาข้อมูลเพิ่มเติมบน Google ได้ที่ปุ่มด้านล่างนี้เลยครับ:`,
+      text: 'ขออภัย ตอนนี้น้องมิวมิวเชื่อมต่อ Gemini ไม่สำเร็จ จึงยังตอบคำถามนี้ไม่ได้ ระบบบันทึกคำถามไว้ให้ผู้ดูแลตรวจสอบแล้ว คุณสามารถค้นหาข้อมูลเพิ่มเติมบน Google ได้จากปุ่มด้านล่าง',
       pose: getPoseForState('confused'),
       cards: [
         {
           type: 'google',
-          title: `ค้นหาเพิ่มเติมบน Google: "${userQuery}"`,
-          subtitle: 'เปิดค้นหาแหล่งข้อมูลภายนอกและบทความวิจัยที่เกี่ยวข้อง',
+          title: `ค้นหาบน Google: "${userQuery}"`,
+          subtitle: 'ค้นหาแหล่งข้อมูลภายนอกและบทความวิจัยที่เกี่ยวข้อง',
           externalUrl: googleSearchUrl
         },
         {
@@ -420,7 +422,7 @@ export const NongMiuMiuChatbot: React.FC<NongMiuMiuChatbotProps> = ({ onNavigate
     };
   };
 
-  const handleSendMessage = (textToSend?: string) => {
+  const handleSendMessage = async (textToSend?: string) => {
     const text = textToSend || inputText;
     if (!text.trim()) return;
 
@@ -438,13 +440,38 @@ export const NongMiuMiuChatbot: React.FC<NongMiuMiuChatbotProps> = ({ onNavigate
     setCurrentState('thinking');
     playChime();
 
-    // Simulate smart thinking delay
-    setTimeout(() => {
-      const botResponse = generateResponse(text);
-      setIsTyping(false);
+    const history = messages
+      .filter(message => message.text.trim())
+      .slice(-8)
+      .map(message => ({
+        role: message.sender === 'user' ? 'user' as const : 'model' as const,
+        text: message.text
+      }));
+
+    try {
+      let botResponse = generateResponse(text);
+      if (!botResponse) {
+        try {
+          const answer = await requestGeminiReply(text.trim(), history);
+          setCurrentState('chat');
+          botResponse = {
+            id: `bot_${Date.now()}`,
+            sender: 'bot',
+            text: answer,
+            pose: getPoseForState('chat'),
+            timestamp: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
+          };
+        } catch (error) {
+          console.error('Gemini chat request failed:', error);
+          botResponse = generateUnavailableResponse(text.trim());
+        }
+      }
+
       setMessages(prev => [...prev, botResponse]);
       playChime();
-    }, 600);
+    } finally {
+      setIsTyping(false);
+    }
   };
 
   const handleClearChat = () => {
@@ -880,6 +907,9 @@ export const NongMiuMiuChatbot: React.FC<NongMiuMiuChatbotProps> = ({ onNavigate
               <Send className="w-4 h-4" />
             </button>
           </form>
+          <p className="px-4 pb-2 text-[9px] text-[#6f5a45]/70">
+            คำถามที่ระบบค้นไม่พบจะส่งให้ Google Gemini ช่วยตอบ
+          </p>
 
         </div>
       )}

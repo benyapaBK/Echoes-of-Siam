@@ -84,3 +84,30 @@ npm run build
 4. เพิ่มบัญชีผู้ดูแลจริงใน **Authentication → Users** และตั้งรหัสผ่านจาก Firebase Console หรือส่งลิงก์รีเซ็ตรหัสผ่านให้ผู้ดูแล ห้ามเก็บรหัสผ่านจริงไว้ใน source code หรือเอกสาร
 5. หน้าเข้าสู่ระบบแอดมินกรอกเฉพาะรหัสผ่าน โดยระบบใช้บัญชี `admin@gmail.com` ใน Firebase Authentication (ตั้งรหัสผ่านของบัญชีนี้ใน Firebase Console)
 6. ปรับใช้กฎความปลอดภัย `firestore.rules` และดัชนี `firestore.indexes.json` ก่อนเปิดใช้งานการบันทึกข้อมูลจากผู้ดูแล โดยระบบใช้คอลเลกชัน `museums`, `subjects`, `banners`, `bloom_presets`, `kg_images`, `site_configs`, `audit_logs`, `trash` และ `user_inquiries`
+
+### เชื่อม Gemini กับแชทบอท
+
+แชทบอทจะใช้คำตอบและการค้นหาพิพิธภัณฑ์ในระบบก่อน หากไม่พบคำตอบจึงส่งคำถามให้ Gemini ผ่าน Firebase Cloud Functions โดย API key เก็บใน Secret Manager และป้องกัน endpoint ด้วย Firebase App Check
+
+> การ deploy Cloud Functions ต้องเปิดใช้ Firebase Blaze plan และเปิด billing ให้โปรเจกต์
+
+1. เปิดใช้ Firebase App Check สำหรับ Web App และตั้งค่า reCAPTCHA v3 ใน Firebase Console
+2. ใส่ reCAPTCHA **site key** (เป็น public key) ในไฟล์ `.env.local`:
+   ```env
+   VITE_FIREBASE_APPCHECK_SITE_KEY="your-recaptcha-site-key"
+   ```
+3. สร้าง Gemini API key ใน Google AI Studio และตั้งค่าใน Firebase Secret Manager โดยใช้คำสั่ง CLI ซึ่งจะขอรับค่าแบบ prompt:
+   ```bash
+   firebase functions:secrets:set GEMINI_API_KEY --project echoes-of-siam-2a9c2
+   ```
+4. ติดตั้ง dependencies ของ Cloud Functions และ build เว็บ:
+   ```bash
+   npm install --prefix functions
+   npm run build
+   ```
+5. Deploy แชทบอทและหน้าเว็บ:
+   ```bash
+   firebase deploy --only functions:geminiChat,hosting --project echoes-of-siam-2a9c2
+   ```
+
+ห้ามใส่ Gemini API key ใน `VITE_*` variables หรือ source code หากทดสอบในเครื่อง ให้ใส่ `GEMINI_API_KEY=...` ในไฟล์ `.secret.local` ที่ root ของโปรเจกต์ (ไฟล์นี้ถูก gitignore) แล้วรัน Firebase Functions emulator พร้อม Vite dev server.

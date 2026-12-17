@@ -1,4 +1,9 @@
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
+import {
+  initializeAppCheck,
+  ReCaptchaV3Provider,
+  type AppCheck
+} from 'firebase/app-check';
 import { getAuth, type Auth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { 
   getFirestore, 
@@ -44,6 +49,7 @@ export interface FirestoreErrorInfo {
 let app: FirebaseApp | null = null;
 let db: Firestore | null = null;
 let auth: Auth | null = null;
+let appCheck: AppCheck | null = null;
 let isConfigured = false;
 let configError: string | null = null;
 
@@ -52,6 +58,13 @@ try {
     app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
     db = getFirestore(app);
     auth = getAuth(app);
+    const appCheckSiteKey = import.meta.env.VITE_FIREBASE_APPCHECK_SITE_KEY?.trim();
+    if (appCheckSiteKey) {
+      appCheck = initializeAppCheck(app, {
+        provider: new ReCaptchaV3Provider(appCheckSiteKey),
+        isTokenAutoRefreshEnabled: true
+      });
+    }
     isConfigured = true;
   } else {
     configError = 'Firebase configuration is incomplete';
@@ -86,6 +99,7 @@ export {
   app, 
   db, 
   auth, 
+  appCheck,
   isConfigured, 
   configError, 
   firebaseConfig,

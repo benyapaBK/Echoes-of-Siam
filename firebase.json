@@ -12,9 +12,19 @@
     ],
     "rewrites": [
       {
+        "source": "/api/gemini-chat",
+        "function": {
+          "functionId": "geminiChat",
+          "region": "asia-southeast1"
+        }
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }
     ]
+  },
+  "functions": {
+    "source": "functions"
   }
 }
